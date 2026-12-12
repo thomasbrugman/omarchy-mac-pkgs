@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 -I /usr/lib/aurora-whole-disk/aurora_whole_disk.py "$@"

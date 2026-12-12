@@ -62,3 +62,7 @@ A Mac the release does not support is named by model, model identifier and devic
 ## Switch between macOS and Omarchy
 
 Hold the power button at startup to pick macOS or Omarchy. In macOS, System Settings → General → Startup Disk sets the default.
+
+## Give Omarchy the whole disk
+
+Once Recovery has removed macOS (its Utilities → Remove macOS…, where your installer has it), the next starts of Omarchy take over the space macOS had. The Mac restarts by itself once or twice while it does this, and the first of those starts can take as long as copying your whole system does. Do not turn the Mac off during it. Your disk passphrase stays the same. There is no way back to macOS short of a DFU restore, which erases the Mac.
