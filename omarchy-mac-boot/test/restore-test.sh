@@ -32,6 +32,13 @@ else
   pass "no unit or hook runs aurora-restore"
 fi
 
+help=$(python3 -I "$library/aurora_restore.py" dfu-help) || fail "the staged tool prints its DFU help"
+if [[ $help == *"Omarchy included"* && $help != *"Aurora"* ]]; then
+  pass "aurora-restore's messages say Omarchy"
+else
+  fail "aurora-restore's messages say Omarchy"
+fi
+
 # An encrypted root, which first boot makes, is shrunk inside its volume.
 LIBRARY=$library python3 - <<'PY' || fail "the staged tool plans beside an encrypted root"
 import os, sys

@@ -77,4 +77,4 @@ sudo aurora-restore plan 27.2.1
 sudo aurora-restore apply 27.2.1
 ```
 
-`plan` changes nothing and shows every step. `apply` shrinks Omarchy to make room, which keeps your files and your disk passphrase, and prints the one line to run in Recovery's Terminal after you restart into it. `sudo aurora-restore cancel --regrow` undoes it before that; run it again after a restart to finish. With `--replace`, macOS takes Omarchy's place instead and Omarchy is deleted with all its data. The tool is Aurora's, so its messages say Aurora where they mean Omarchy.
+`plan` changes nothing and shows every step. `apply` shrinks Omarchy to make room, which keeps your files and your disk passphrase, and prints the one line to run in Recovery's Terminal after you restart into it. `sudo aurora-restore cancel --regrow` undoes it before that; run it again after a restart to finish. With `--replace`, macOS takes Omarchy's place instead and Omarchy is deleted with all its data. The tool is Aurora's and keeps its command name; its messages say Omarchy.

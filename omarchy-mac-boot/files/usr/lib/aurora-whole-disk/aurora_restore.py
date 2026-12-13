@@ -48,6 +48,8 @@ import aurora_whole_disk as wd  # noqa: E402
 Refusal = wd.Refusal
 run = wd.run
 gb = wd.gb
+PRODUCT = wd.PRODUCT
+OWN_RECOVERY = f"{PRODUCT}'s Recovery"
 
 SCHEMA = 1
 USER_AGENT = "aurora-restore/1"
@@ -82,7 +84,7 @@ def read_board(dt="/proc/device-tree"):
         entries = []
     if not entries or not entries[0].startswith("apple,"):
         raise Refusal("The device tree doesn't name an Apple board; this only runs on an Apple "
-                      "silicon Mac started by Aurora.")
+                      f"silicon Mac started by {PRODUCT}.")
     target = entries[0].split(",", 1)[1]
     if not re.fullmatch(r"[a-z]\d{3}[a-z]{0,2}", target):
         raise Refusal(f"The device tree's board {entries[0]!r} isn't an Apple target type.")
@@ -406,13 +408,13 @@ def plan_replace(gpt, chosen, layout, need, root_devs, mounts=mounts_of, fstab=N
     next to them, give macOS one gap."""
     lp = linux_parts(gpt, chosen, root_devs, mounts, fstab)
     if not lp:
-        raise Refusal("No Aurora Linux partitions were found.")
+        raise Refusal(f"No {PRODUCT} Linux partitions were found.")
     gone = {p["uuid"] for p in lp}
     parts = gpt["parts"]
     idx = [i for i, p in enumerate(parts) if p["uuid"] in gone]
     if idx != list(range(idx[0], idx[-1] + 1)):
         between = [parts[i]["node"] for i in range(idx[0], idx[-1] + 1) if i not in idx]
-        raise Refusal("Aurora's Linux partitions aren't next to each other (in between: "
+        raise Refusal(f"{PRODUCT}'s Linux partitions aren't next to each other (in between: "
                       f"{', '.join(between)}, which isn't this installation's), so deleting them "
                       "wouldn't give one gap.")
     pred = parts[idx[0] - 1]
@@ -420,10 +422,10 @@ def plan_replace(gpt, chosen, layout, need, root_devs, mounts=mounts_of, fstab=N
     start = pred["start"] + pred["size"]
     end = nxt["start"] if nxt else gpt["last"]
     if pred["type"] not in (wd.APFS, wd.ISC):
-        raise Refusal(f"The partition before Aurora's ({pred['node']}) isn't an Apple container.")
+        raise Refusal(f"The partition before {PRODUCT}'s ({pred['node']}) isn't an Apple container.")
     gap = align_gap(start, end - start)
     if gap[1] < need:
-        raise Refusal(f"Aurora's partitions free {gb(gap[1])}; macOS {gb(need)} needs more.")
+        raise Refusal(f"{PRODUCT}'s partitions free {gb(gap[1])}; macOS {gb(need)} needs more.")
     return {"delete": lp, "gap": gap, "predecessor": pred}
 
 
@@ -461,7 +463,7 @@ def make_plan(installer, board, chosen, gpt, layout, mode, owner_state, size=Non
         raise Refusal(
             "This Mac has no macOS and this installation has no recovery account, so nobody can "
             "approve a new macOS's startup policy. Create the recovery account first (in "
-            "Aurora's Recovery: Aurora Installer -> Utilities -> Create Recovery Account...), or "
+            f"{PRODUCT}'s Recovery: {PRODUCT} Installer -> Utilities -> Create Recovery Account...), or "
             "use the second-computer restore: `aurora-restore dfu-help`.")
     container = disk["gap"][1] if mode == "replace" or not size else need
     label = f"macOS {installer['version']}"
@@ -507,8 +509,8 @@ def digest(plan):
 
 def phrase(plan):
     v = plan["installer"]["version"]
-    return (f"replace Aurora with macOS {v}" if plan["mode"] == "replace"
-            else f"install macOS {v} alongside Aurora")
+    return (f"replace {PRODUCT} with macOS {v}" if plan["mode"] == "replace"
+            else f"install macOS {v} alongside {PRODUCT}")
 
 
 def native_routes(chosen):
@@ -519,7 +521,7 @@ def native_routes(chosen):
     firmware (chosen/aurora,system-fw-version) and can't install below it."""
     out = []
     for key, name, how in (
-            ("os_fw", "Aurora's Recovery",
+            ("os_fw", OWN_RECOVERY,
              "shut down, press and hold the power button until “Loading startup options”, "
              "choose Options"),
             ("system_fw", "System Recovery",
@@ -549,7 +551,7 @@ def plan_text(plan):
     if plan["macos"]:
         L.append(f"Note: macOS “{plan['macos']}” is already on this disk; it stays.")
     L.append("")
-    L.append("IN AURORA, NOW:")
+    L.append(f"IN {PRODUCT.upper()}, NOW:")
     if plan["shrink"]:
         s = plan["shrink"]
         L.append(f"  1. Shrink the btrfs root file system and its partition {s['node']} from "
@@ -563,14 +565,14 @@ def plan_text(plan):
         n = 1
         if plan["mode"] == "alongside":
             L.append("  (no change to Linux: the disk already has the free space)")
-    L.append(f"  {n}. Write {REQUEST_DIR}/request.json and restore.sh to Aurora's EFI partition "
+    L.append(f"  {n}. Write {REQUEST_DIR}/request.json and restore.sh to {PRODUCT}'s EFI partition "
              f"({plan['espUUID']}).")
     L.append("")
     L.append("IN RECOVERY, AFTER YOU RESTART INTO IT:")
     L.append("  1. Check every partition is still as planned; otherwise stop with no change.")
     k = 2
     if plan["mode"] == "replace":
-        L.append(f"  {k}. DELETE Aurora's Linux partitions, with all their data (the EFI partition, "
+        L.append(f"  {k}. DELETE {PRODUCT}'s Linux partitions, with all their data (the EFI partition, "
                  "which holds this script, last):")
         for p in plan["delete"]:
             what = ", ".join(p["mounts"]) or ("EFI" if p["uuid"] == plan["espUUID"] else "")
@@ -587,10 +589,10 @@ def plan_text(plan):
     L.append(f"  {k + 2}. Apple's installer installs macOS {i['version']}; it asks for "
              + (f"the machine owner ({plan['owner']}) " if plan["owner"] else "a machine owner ")
              + "to approve the new startup disk.")
-    aurora = next((r for r in plan.get("routes", []) if r["name"] == "Aurora's Recovery"), None)
+    aurora = next((r for r in plan.get("routes", []) if r["name"] == OWN_RECOVERY), None)
     if aurora and vkey(i["version"])[0] > vkey(aurora["version"])[0]:
         L.append("")
-        L.append(f"UNPROVEN: macOS {i['version']} is newer than Aurora's Recovery "
+        L.append(f"UNPROVEN: macOS {i['version']} is newer than {PRODUCT}'s Recovery "
                  f"({aurora['version']}), where the script runs. Apple's installer app may need a "
                  "newer Recovery to start; if it refuses, the container is left with the installer "
                  "in it: use System Recovery instead (shut down, press and release the power "
@@ -598,7 +600,7 @@ def plan_text(plan):
                  f"sh \"/Volumes/{plan['label']}/.aurora-restore/restore.sh\" (it resumes).")
     if aurora and vkey(i["version"]) < vkey(aurora["version"]):
         L.append("")
-        L.append(f"UNPROVEN: macOS {i['version']} is older than Aurora's Recovery "
+        L.append(f"UNPROVEN: macOS {i['version']} is older than {PRODUCT}'s Recovery "
                  f"({aurora['version']}), where the script runs. Apple's installer may refuse an older macOS there; if it "
                  "does, it stops before installing and the new container holds only the download "
                  "(delete it in Disk Utility).")
@@ -618,7 +620,7 @@ def plan_text(plan):
         if p["uuid"] in gone:
             continue
         if p["uuid"] == plan.get("own"):
-            what = "Aurora's startup container (its boot stub and Aurora's Recovery)"
+            what = f"{PRODUCT}'s startup container (its boot stub and {PRODUCT}'s Recovery)"
             if plan["mode"] == "replace":
                 what += (": it stays because the script runs from its Recovery. With Linux gone "
                          "it starts nothing; once the new macOS works, delete it in Disk Utility "
@@ -733,7 +735,7 @@ def recovery_script(plan):
     pred_end = plan["predecessor"]["start"] + plan["predecessor"]["size"]
     return f"""#!/bin/sh
 # aurora-restore {plan['digest']}: install macOS {i['version']} ({i['build']}).
-# Written by aurora-restore in Aurora; run in this Mac's Recovery (Terminal).
+# Written by aurora-restore in {PRODUCT}; run in this Mac's Recovery (Terminal).
 # Every value is fixed here; nothing is read from elsewhere.
 set -eu
 MODE={q(plan['mode'])}
@@ -1170,11 +1172,11 @@ def grow_fs(rp, part_size, crypt, root):
 
 
 def cmd_dfu(a):
-    print("""Repair or restore from a second computer, over USB-C in DFU mode.
+    print(f"""Repair or restore from a second computer, over USB-C in DFU mode.
 
   REVIVE keeps your data: it reinstalls the Mac's firmware and recoveryOS (including System
   Recovery) and leaves the disk's partitions alone. Use it when Recovery itself is broken.
-  RESTORE ERASES THE WHOLE DISK, Aurora included, and installs the newest macOS and firmware.
+  RESTORE ERASES THE WHOLE DISK, {PRODUCT} included, and installs the newest macOS and firmware.
 
   * Another Mac: Apple's guide, https://support.apple.com/en-us/108900 (Finder or Apple
     Configurator: "Revive" or "Restore").
@@ -1216,7 +1218,7 @@ def main(argv=None, owner_fn=None):
         s = sub.add_parser(name, help=hlp)
         s.add_argument("version", help="e.g. 27.2.1, 26 (newest 26.x) or a build like 26B131")
         s.add_argument("--replace", action="store_true",
-                       help="delete Aurora's Linux partitions in Recovery and give macOS that space")
+                       help=f"delete {PRODUCT}'s Linux partitions in Recovery and give macOS that space")
         s.add_argument("--size", type=size_arg, help="size of the macOS container (alongside)")
         s.add_argument("--older", action="store_true", help="allow an older build")
         s.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
