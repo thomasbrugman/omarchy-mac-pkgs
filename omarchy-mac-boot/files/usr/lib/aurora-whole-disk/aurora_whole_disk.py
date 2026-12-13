@@ -1201,7 +1201,7 @@ class Progress:
         bytes, shown between `lo` and `hi` percent with the time left."""
         self.meter = {"total": max(total, 1), "at": 0, "text": text, "lo": lo, "hi": hi,
                       "since": self.clock()}
-        self.say(lo, text)
+        self.say(lo, text + ".")
 
     def add(self, n):
         m = self.meter
