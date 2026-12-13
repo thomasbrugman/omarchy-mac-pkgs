@@ -50,6 +50,21 @@ _here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [_here, os.path.join(_here, "..", "..", "asahi_firmware")]
 import apfs_ro  # noqa: E402
 
+
+def product_name(directory=_here):
+    """The name the messages use for this system and its installer. A
+    distribution that ships this tool under its own name puts that name in a
+    one-line file `product` beside this file. On-disk names never change."""
+    try:
+        with open(os.path.join(directory, "product"), encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        return "Aurora"
+    return name if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}", name) else "Aurora"
+
+
+PRODUCT = product_name()
+
 ISC = "69646961-6700-11AA-AA11-00306543ECAC"
 APFS = "7C3457EF-0000-11AA-AA11-00306543ECAC"
 RECOVERY = "52637672-7900-11AA-AA11-00306543ECAC"
@@ -132,7 +147,7 @@ def read_chosen(path):
     if not esp or not group:
         raise Refusal("The boot firmware didn't name this installation's EFI partition and startup "
                       "container (device tree /chosen). This only runs on an Apple silicon Mac "
-                      "started by Aurora.")
+                      f"started by {PRODUCT}.")
     return {"esp": esp, "group": norm(group),
             "system_fw": aurora("system-fw-version"), "os_fw": aurora("os-fw-version"),
             "iboot1": aurora("iboot1-version")}
@@ -212,7 +227,7 @@ def classify(gpt, chosen, inspect=None):
     inspect = inspect or container_info
     parts = gpt["parts"]
     if len(parts) < 4 or parts[0]["type"] != ISC or parts[-1]["type"] != RECOVERY:
-        raise Refusal("This disk doesn't have the layout of an Apple silicon Mac with Aurora "
+        raise Refusal(f"This disk doesn't have the layout of an Apple silicon Mac with {PRODUCT} "
                       "(Apple's iSC container first, System Recovery last).")
     for a, b in zip(parts, parts[1:]):
         if a["start"] + a["size"] > b["start"]:
@@ -251,14 +266,14 @@ def classify(gpt, chosen, inspect=None):
         raise Refusal("This installation's startup container isn't on this disk.")
     if len(macos) > 1:
         raise Refusal(f"This disk has {len(macos)} macOS installations; remove the extra ones "
-                      "with Aurora Installer's Erase first.")
+                      f"with {PRODUCT} Installer's Erase first.")
     return {"own": own, "macos": macos[0] if macos else None, "others": others}
 
 
 OWNER_PHASES = {
-    "allocating": "this installation's recovery account wasn't finished. Open Aurora Installer "
+    "allocating": f"this installation's recovery account wasn't finished. Open {PRODUCT} Installer "
                   "in its Recovery again to finish it, then authorize it in Startup Disk",
-    "creating": "this installation's recovery account wasn't finished. Open Aurora Installer "
+    "creating": f"this installation's recovery account wasn't finished. Open {PRODUCT} Installer "
                 "in its Recovery again to finish it, then authorize it in Startup Disk",
     "prepared": "this installation's recovery account isn't authorized yet. Choose this "
                 "installation in Startup Disk and authorize the account there",
@@ -302,14 +317,16 @@ def owner_problem(recovery, pointer, group=None):
             rec = None
             state["problem"] = "the recovery account record is unreadable"
     if not recovery:
-        state["problem"] = ("this installation has no Aurora Recovery yet (it was installed by an "
-                            "older installer). Update it with Aurora Installer (Partitions → ⋯ → "
-                            "Update Boot Loader, which installs Aurora Recovery) or reinstall")
+        state["problem"] = (f"this installation has no {PRODUCT} Recovery yet (it was installed "
+                            f"by an older installer). Update it with {PRODUCT} Installer "
+                            "(Partitions → ⋯ → Update Boot Loader, which installs "
+                            f"{PRODUCT} Recovery) or reinstall")
     elif state["problem"]:
         pass
     elif not state["account"]:
-        state["problem"] = ("this installation has no recovery account of its own yet. Create it in "
-                            "its Recovery (Aurora Installer → Utilities → Create Recovery Account…) "
+        state["problem"] = ("this installation has no recovery account of its own yet. Create it "
+                            f"in its Recovery ({PRODUCT} Installer → Utilities → Create Recovery "
+                            "Account…) "
                             "and authorize it in Startup Disk")
     elif group and not _same_group(rec, group):
         state["problem"] = "the recovery account record names another installation"
@@ -405,7 +422,7 @@ def root_devices(root, disk=None, crypt=None):
     never put a plain partition into the file system pass it."""
     fstype = run(["findmnt", "-n", "-o", "FSTYPE", "--mountpoint", root]).strip()
     if fstype != "btrfs":
-        raise Refusal(f"The root file system is {fstype or 'unknown'}, not btrfs: Aurora can only "
+        raise Refusal(f"The root file system is {fstype or 'unknown'}, not btrfs: {PRODUCT} can only "
                       "add space to a btrfs root. The freed space stays free.")
     devs = []
     for line in run(["btrfs", "filesystem", "show", root]).splitlines():
@@ -451,18 +468,18 @@ def plan_text(gpt, chosen, layout):
                 RECOVERY: "Apple System Recovery", EFI: "EFI partition"}.get(p["type"], p["name"]
                                                                               or p["type"])
         if p["uuid"] == layout["own"]["uuid"]:
-            what = f"Aurora startup container “{system_name(layout['own'])}” and its Recovery"
+            what = f"{PRODUCT} startup container “{system_name(layout['own'])}” and its Recovery"
         elif any(o["uuid"] == p["uuid"] for o in layout["others"]):
             what = "another startup container"
         elif p["uuid"] == chosen["esp"]:
-            what = "Aurora EFI partition"
+            what = f"{PRODUCT} EFI partition"
         if p["type"] == LINUX:
             mounts = run(["findmnt", "-n", "-o", "TARGET", "--source", p["node"]],
                          check=False).split()
             what = "Linux " + (", ".join(sorted(set(mounts))) if mounts else "partition")
         lines.append(f"  {p['node']}  {gb(p['size'])}  {what}")
     lines.append(f"System firmware {chosen['system_fw']} ({chosen['iboot1']}) stays at that "
-                 f"version once macOS is gone; Aurora's startup firmware is {chosen['os_fw']}.")
+                 f"version once macOS is gone; {PRODUCT}'s startup firmware is {chosen['os_fw']}.")
     return "\n".join(lines)
 
 
@@ -488,7 +505,7 @@ def cmd_plan(a, owner=owner_state):
               "Or open the app instead with "
               f"'/Volumes/{system_name(layout['own'])}/aura' and choose Utilities → Remove macOS…. "
               "It refuses unless this installation's recovery account is a working owner. "
-              "Then start Aurora; it adds the space to Linux "
+              f"Then start {PRODUCT}; it adds the space to Linux "
               f"({gb(layout['macos']['size'])}).")
     print("\nDry run: nothing was changed.")
     return 0
