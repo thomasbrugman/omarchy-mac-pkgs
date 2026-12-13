@@ -1613,7 +1613,7 @@ def crypt_move(a, disk, gpt, plan, crypt, note):
         note("moved-root", rootSha256=dst_sum, rootCopied=need)
         print(f"Moved the encrypted root to byte {new['start']} (sha256 {dst_sum}). Restarting "
               "so it is opened from there; the file system grows after that.", flush=True)
-        PROGRESS.say(100, "Restarting to finish. This is expected.", hold=3)
+        PROGRESS.say(100, "Restarting to finish.", hold=3)
         if not testing:
             restart_now()
     return 3

@@ -116,9 +116,9 @@ PYTHONPATH=$library AURORA_WHOLE_DISK_PROGRESS="$progress" PATH=$bin:$PATH pytho
 import aurora_whole_disk as tool
 
 reporter = tool.Progress()
-reporter.say(100, "Restarting to finish. This is expected.")
+reporter.say(100, "Restarting to finish.")
 reporter.child.wait()
 PY
-[[ $(<"$PLYMOUTH_LOG") == "system-update --progress=100"$'\n'"display-message --text=Restarting to finish. This is expected." ]] ||
+[[ $(<"$PLYMOUTH_LOG") == "system-update --progress=100"$'\n'"display-message --text=Restarting to finish." ]] ||
   fail "the staged tool's report reaches the splash" "$(<"$PLYMOUTH_LOG")"
 pass "the staged tool starts the progress command"
