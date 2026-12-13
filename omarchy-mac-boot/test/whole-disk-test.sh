@@ -74,3 +74,51 @@ for table in ("0 100 linear 259:6 0", "0 100 crypt aes-xts-plain64 :64:logon:x 8
     raise SystemExit(f"accepted: {table}")
 PY
 pass "the staged tool reads a LUKS root's mapping and refuses any other"
+
+# Progress goes to the splash: both units name the package's command, which
+# turns the tool's PERCENT and TEXT into the bar and the line under it.
+progress=$stage/usr/lib/omarchy/mac-boot/whole-disk-progress
+[[ -x $progress ]] || fail "the progress command is staged"
+for unit in move claim; do
+  grep -Fxq 'Environment=AURORA_WHOLE_DISK_PROGRESS=/usr/lib/omarchy/mac-boot/whole-disk-progress' \
+    "$units/aurora-whole-disk-$unit.service.d/20-omarchy-progress.conf" ||
+    fail "aurora-whole-disk-$unit.service reports progress to the splash"
+done
+bin=$tmp/bin
+mkdir -p "$bin"
+cat >"$bin/plymouth" <<'STUB'
+#!/bin/bash
+[[ $1 == "--ping" ]] && exit "${PLYMOUTH_PING:-0}"
+printf '%s\n' "$*" >>"$PLYMOUTH_LOG"
+STUB
+chmod +x "$bin/plymouth"
+export PLYMOUTH_LOG=$tmp/plymouth.log OMARCHY_MAC_ENCRYPT_PROGRESS_FILE=$tmp/encrypt.progress
+PATH=$bin:$PATH "$progress" 50 "Moving Omarchy" || fail "the progress command succeeds"
+[[ $(<"$PLYMOUTH_LOG") == "system-update --progress=50"$'\n'"display-message --text=Moving Omarchy" ]] ||
+  fail "a percentage moves the bar and the text goes under it" "$(<"$PLYMOUTH_LOG")"
+: >"$PLYMOUTH_LOG"
+echo 54 >"$OMARCHY_MAC_ENCRYPT_PROGRESS_FILE"
+PATH=$bin:$PATH "$progress" 50 ""
+[[ $(<"$PLYMOUTH_LOG") == "system-update --progress=77" ]] ||
+  fail "after this boot's encryption the bar carries on from where it stopped" "$(<"$PLYMOUTH_LOG")"
+: >"$PLYMOUTH_LOG"
+PATH=$bin:$PATH "$progress" "" "Growing Omarchy"
+PATH=$bin:$PATH "$progress" 250 ""
+[[ $(<"$PLYMOUTH_LOG") == "display-message --text=Growing Omarchy" ]] ||
+  fail "without a valid percentage only the text changes" "$(<"$PLYMOUTH_LOG")"
+: >"$PLYMOUTH_LOG"
+PLYMOUTH_PING=1 PATH=$bin:$PATH "$progress" 50 "Moving Omarchy" || fail "no splash is not a failure"
+[[ ! -s $PLYMOUTH_LOG ]] || fail "without a running splash nothing is sent"
+pass "the tool's progress reaches the splash"
+
+# The staged tool starts that command, and nothing without the variable.
+PYTHONPATH=$library AURORA_WHOLE_DISK_PROGRESS="$progress" PATH=$bin:$PATH python3 - <<'PY' || fail "the staged tool reports progress"
+import aurora_whole_disk as tool
+
+reporter = tool.Progress()
+reporter.say(100, "Restarting to finish. This is expected.")
+reporter.child.wait()
+PY
+[[ $(<"$PLYMOUTH_LOG") == "system-update --progress=100"$'\n'"display-message --text=Restarting to finish. This is expected." ]] ||
+  fail "the staged tool's report reaches the splash" "$(<"$PLYMOUTH_LOG")"
+pass "the staged tool starts the progress command"
