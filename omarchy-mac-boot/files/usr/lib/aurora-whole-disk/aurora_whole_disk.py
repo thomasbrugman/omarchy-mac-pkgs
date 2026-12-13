@@ -1172,21 +1172,28 @@ class Progress:
     root is frozen a child that writes to it would not end until the thaw,
     so a report is skipped while the one before it still runs."""
 
-    def __init__(self, clock=time.monotonic, start=subprocess.Popen):
-        self.clock, self.start = clock, start
+    def __init__(self, clock=time.monotonic, start=subprocess.Popen, pause=time.sleep):
+        self.clock, self.start, self.pause = clock, start, pause
+        self.shown = None
         self.child = None
         self.last = None
         self.meter = None
 
-    def say(self, percent, text, force=True):
+    def say(self, percent, text, force=True, hold=0):
+        """With `hold`, the report is given that many seconds to be seen
+        (the last one before a restart): it waits for the report before it,
+        then for this one, and for the rest of the time."""
         argv = shlex.split(os.environ.get(PROGRESS_ENV, ""))
         if not argv:
             return
         now = self.clock()
         if not force and self.last is not None and now - self.last < 1:
             return
-        if self.child is not None and self.child.poll() is None:
-            return
+        until = now + hold
+        while self.child is not None and self.child.poll() is None:
+            if self.clock() >= until:
+                return
+            self.pause(0.1)
         self.last = now
         try:
             self.child = self.start(
@@ -1195,12 +1202,15 @@ class Progress:
                 start_new_session=True)
         except OSError:
             self.child = None
+        if hold:
+            self.pause(max(until - self.clock(), 0))
 
     def measure(self, total, text, lo=0, hi=100):
         """Until `done`, every chunk read from the disk counts toward `total`
         bytes, shown between `lo` and `hi` percent with the time left."""
         self.meter = {"total": max(total, 1), "at": 0, "text": text, "lo": lo, "hi": hi,
                       "since": self.clock()}
+        self.shown = None
         self.say(lo, text + ".")
 
     def add(self, n):
@@ -1211,7 +1221,12 @@ class Progress:
         spent = self.clock() - m["since"]
         left = ""
         if spent >= 5 and m["at"]:
-            left = ", " + time_left((m["total"] - m["at"]) * spent / m["at"])
+            # The estimate wavers around each minute: it only goes down, unless
+            # the copy slowed by more than a minute.
+            minutes = int((m["total"] - m["at"]) * spent / m["at"]) // 60 + 1
+            if self.shown is None or minutes < self.shown or minutes > self.shown + 1:
+                self.shown = minutes
+            left = ", " + time_left(self.shown)
         self.say(m["lo"] + (m["hi"] - m["lo"]) * m["at"] // m["total"],
                  m["text"] + left + ".", force=False)
 
@@ -1219,10 +1234,9 @@ class Progress:
         self.meter = None
 
 
-def time_left(seconds):
-    if seconds < 60:
+def time_left(minutes):
+    if minutes <= 1:
         return "less than a minute left"
-    minutes = int(seconds + 59) // 60
     if minutes < 60:
         return f"about {minutes} minutes left"
     return f"about {minutes // 60} h {minutes % 60} min left"
@@ -1564,6 +1578,7 @@ def crypt_move(a, disk, gpt, plan, crypt, note):
                       "(aurora-whole-disk-move.service), because the Mac has to restart right "
                       "after; restart.")
     note("moving-root")
+    PROGRESS.say(a.progress_from, f"Moving {PRODUCT} into the space macOS had. {KEEP_ON}.")
     with frozen(a.root):
         fs = btrfs_devs(a.root)[0]
         need = crypt_need(crypt, fs["size"], part["size"])
@@ -1598,7 +1613,7 @@ def crypt_move(a, disk, gpt, plan, crypt, note):
         note("moved-root", rootSha256=dst_sum, rootCopied=need)
         print(f"Moved the encrypted root to byte {new['start']} (sha256 {dst_sum}). Restarting "
               "so it is opened from there; the file system grows after that.", flush=True)
-        PROGRESS.say(100, "Restarting to finish. This is expected.")
+        PROGRESS.say(100, "Restarting to finish. This is expected.", hold=3)
         if not testing:
             restart_now()
     return 3
@@ -1865,6 +1880,7 @@ def cmd_move(a):
         return move_root()
     print("Moved the startup container, the EFI partition and /boot; "
           "aurora-whole-disk-claim.service moves the root next.")
+    PROGRESS.say(None, f"Moving {PRODUCT} into the space macOS had. {KEEP_ON}.")
     return 0
 
 
