@@ -23,6 +23,20 @@ for command in plan move claim; do
 done
 pass "aurora-whole-disk is staged with its library and starts"
 
+messages=$(PYTHONPATH=$library python3 -c '
+import aurora_whole_disk as tool
+group = "326D29E1-E8AC-4D6E-BD52-753C93AE5386"
+print(tool.PRODUCT)
+print(tool.owner_problem(False, None, group)["problem"])
+print(tool.owner_problem(True, None, group)["problem"])
+') || fail "the staged tool reports its messages"
+[[ $messages == "Omarchy"$'\n'* && $messages == *"Omarchy Installer → Utilities → Create Recovery Account…"* ]] ||
+  fail "the tool's messages name Omarchy"
+if [[ $messages == *"Aurora"* ]]; then
+  fail "the tool's messages do not send an Omarchy owner to Aurora"
+fi
+pass "the tool's messages say Omarchy"
+
 units=$stage/usr/lib/systemd/system
 for unit in move claim; do
   grep -Fq 'ExecStart=/usr/bin/aurora-whole-disk '"$unit"' --yes' "$units/aurora-whole-disk-$unit.service" ||
