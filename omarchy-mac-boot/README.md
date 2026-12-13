@@ -32,7 +32,7 @@ Recovery's `aura remove-macos` (omacom/omarchy-mac-installer) deletes macOS and 
 
 `aurora-whole-disk-move.service` runs before any local file system is mounted and `aurora-whole-disk-claim.service` after; the package enables both with links in `/usr/lib/systemd/system`, so a Mac that updates gets them as a new image does, and both do nothing without Recovery's record. The move unit moves the startup container, the EFI partition and `/boot` down into the freed space. An encrypted root, which is what Omarchy's first boot makes, is then copied as it is on the disk (LUKS header and ciphertext, no key used, no keyslot changed) while the file system is frozen, both copies are checksummed, one partition table write points the partition at the copy, and the Mac restarts at once. The claim unit then grows Btrfs over the whole partition. A plain partition is never added to an encrypted root. A root larger than the freed space is shrunk first and moved at the start after that.
 
-Aurora's loop-device image tests cover this (Btrfs on LUKS2, with kills at the copy and at the table write). It has not run on a Mac.
+Aurora's loop-device image tests cover this (Btrfs on LUKS2, with kills at the copy and at the table write). It ran once on a Mac, a J700AP: the files were copied in by hand, not installed from the package, and a 113.9 GB encrypted root moved into the 122.4 GB macOS had, grew to 236.4 GB and scrubbed clean.
 
 ## Device tree overlays
 
