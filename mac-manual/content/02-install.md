@@ -65,4 +65,16 @@ Hold the power button at startup to pick macOS or Omarchy. In macOS, System Sett
 
 ## Give Omarchy the whole disk
 
-Once Recovery has removed macOS (its Utilities → Remove macOS…, where your installer has it), the next starts of Omarchy take over the space macOS had. The Mac restarts by itself once or twice while it does this, and the first of those starts can take as long as copying your whole system does. Do not turn the Mac off during it. Your disk passphrase stays the same. There is no way back to macOS short of a DFU restore, which erases the Mac.
+Once Recovery has removed macOS (its Utilities → Remove macOS…, where your installer has it), the next starts of Omarchy take over the space macOS had. The Mac restarts by itself once or twice while it does this, and the first of those starts can take as long as copying your whole system does. Do not turn the Mac off during it. Your disk passphrase stays the same. To get macOS back later, see the next section.
+
+## Put macOS back
+
+`aurora-restore` prepares a reinstall of macOS from Omarchy, and Apple's own installer then does it from Recovery, so no second Mac is needed. It needs the network, and the recovery account you made before removing macOS: without it and without macOS, the only way back is a DFU restore from another computer, which erases the Mac (`aurora-restore dfu-help`).
+
+```
+aurora-restore list
+sudo aurora-restore plan 27.2.1
+sudo aurora-restore apply 27.2.1
+```
+
+`plan` changes nothing and shows every step. `apply` shrinks Omarchy to make room, which keeps your files and your disk passphrase, and prints the one line to run in Recovery's Terminal after you restart into it. `sudo aurora-restore cancel --regrow` undoes it before that; run it again after a restart to finish. With `--replace`, macOS takes Omarchy's place instead and Omarchy is deleted with all its data. The tool is Aurora's, so its messages say Aurora where they mean Omarchy.
