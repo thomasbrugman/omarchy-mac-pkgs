@@ -23,6 +23,12 @@ for command in plan move claim; do
 done
 pass "aurora-whole-disk is staged with its library and starts"
 
+if refusal=$(python3 -I "$library/aurora_whole_disk.py" plan 2>&1); then
+  fail "the staged tool refuses while removing macOS is switched off"
+fi
+[[ $refusal == *"temporarily disabled"*"issues/423"* ]] || fail "the refusal names the issue: $refusal"
+pass "the staged tool is switched off, as Recovery's removal is"
+
 messages=$(PYTHONPATH=$library python3 -c '
 import aurora_whole_disk as tool
 group = "326D29E1-E8AC-4D6E-BD52-753C93AE5386"
